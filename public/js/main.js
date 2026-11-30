@@ -58,6 +58,7 @@ function loop(t) {
     resta -= dt;
   }
   atualizarAutosave(dtReal);
+  atualizarGanhos();
   desenhar();
   qtd.textContent = `${convidados.length} (saíram: ${stats.sairam})`;
   atualizarPainel();
@@ -73,10 +74,11 @@ function loop(t) {
 iniciarUI();
 iniciarSalvar();
 iniciarMusica();
+iniciarEfeitos();
 iniciarCenarios();
 iniciarVelocidades();
 iniciarEntradaUsuario();
-ajustarTamanho();
+iniciarEstiloVisual();   // aplica o estilo salvo e já dimensiona o canvas
 novoJogoLivre();   // parque de fundo da tela inicial (parado até o jogador escolher)
 jogoEmAndamento = false;
 abrirInicio();

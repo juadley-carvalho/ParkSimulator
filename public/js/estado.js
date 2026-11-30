@@ -6,6 +6,7 @@
 const camera = { x: 0, y: 0, zoom: 1 };
 
 let hover = null;
+let escalaPixel = 1;   // 1 = original; 2 ou 3 = estilo retrô (ver estilo.js)
 
 // Duas CAMADAS de dados, ambas indexadas como [gy][gx]:
 //   mapa    -> terreno (sempre preenchido)
@@ -105,6 +106,8 @@ let tChegada = 1;                           // segundos até a próxima chegada
 
 // Agora lógica (atualizar) e desenho (desenhar) são separados.
 let tAnterior = 0;
+// Dinheiro que acaba de entrar no caixa: lotes esperando a janela fechar e textos flutuando (ganhos.js). Fora do save.
+const ganhos = { pendentes: new Map(), textos: [], slots: new Map() };
 let tempoReal = 0;         // segundos reais desde o início (anda até pausado: avisos e animações da interface)
 let velocidade = 1;        // multiplicador do tempo do jogo (um de VELOCIDADES; 0 = pausado)
 let velocidadeAntes = 1;   // a última velocidade não pausada (Espaço volta para ela)

@@ -11,6 +11,7 @@
 //   PUT    /api/saves/:id    cria ou substitui um save
 //   DELETE /api/saves/:id    apaga um save
 //   GET    /api/musicas      lista os .mp3 de public/musicas (música de fundo)
+//   GET    /api/sons         lista os .mp3/.wav/.ogg de public/sons (efeitos, ex.: moeda.mp3)
 
 const path = require('path');
 const fs = require('fs/promises');
@@ -20,6 +21,7 @@ const armazenamento = require('./armazenamento');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MUSICAS_DIR = path.join(PUBLIC_DIR, 'musicas');
+const SONS_DIR = path.join(PUBLIC_DIR, 'sons');
 const { erro } = armazenamento;
 
 const app = express();
@@ -64,6 +66,13 @@ api.get('/musicas', rota(async (req, res) => {
   let nomes = [];
   try { nomes = await fs.readdir(MUSICAS_DIR); } catch (e) { if (e.code !== 'ENOENT') throw e; }   // sem pasta: lista vazia
   res.json(nomes.filter(n => n.toLowerCase().endsWith('.mp3')).sort((a, b) => a.localeCompare(b)));
+}));
+
+// quais efeitos sonoros existem em public/sons (o cliente procura por moeda.mp3, moeda.wav ou moeda.ogg).
+api.get('/sons', rota(async (req, res) => {
+  let nomes = [];
+  try { nomes = await fs.readdir(SONS_DIR); } catch (e) { if (e.code !== 'ENOENT') throw e; }   // sem pasta: lista vazia
+  res.json(nomes.filter(n => /\.(mp3|wav|ogg)$/i.test(n)).sort((a, b) => a.localeCompare(b)));
 }));
 
 api.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));

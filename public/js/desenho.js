@@ -38,7 +38,10 @@ function desenharTile(gx, gy) {
   const [t, d, b, e] = cantos(gx, gy);
   if (gx === MAPA - 1) poligono([d, b, { x: b.x, y: b.y + PROFUNDIDADE }, { x: d.x, y: d.y + PROFUNDIDADE }], '#7a5a3a');
   if (gy === MAPA - 1) poligono([e, b, { x: b.x, y: b.y + PROFUNDIDADE }, { x: e.x, y: e.y + PROFUNDIDADE }], '#5e4429');
-  poligono([t, d, b, e], TIPOS[mapa[gy][gx]].cor[(gx + gy) % 2], 'rgba(0,0,0,0.12)');
+  const tipo = TIPOS[mapa[gy][gx]];
+  const tons = escalaPixel > 1 && tipo.corRetro ? tipo.corRetro : tipo.cor;   // retrô: tons que a paleta reduzida não funde
+  poligono([t, d, b, e], tons[(gx + gy) % 2],
+           escalaPixel > 1 ? null : 'rgba(0,0,0,0.12)');   // retrô: o contorno de 1 px viraria pontilhado
 }
 
 // Caixa isométrica retangular: w x h tiles (ao longo de gx e gy), altura alt, centrada em (cx, cy).
@@ -1138,7 +1141,7 @@ function desenharLotacao() {
 }
 
 function desenhar() {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = fatorCanvas();   // pixels do canvas por pixel de tela (muda no estilo retrô)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.translate(camera.x, camera.y);
@@ -1232,4 +1235,37 @@ function desenhar() {
       ctx.restore();
     }
   }
+  desenharGanhos();   // por cima de tudo, ainda em coordenadas do mundo (ver ganhos.js)
+}
+
+// "+$5" que sobe e some sobre o lugar onde o dinheiro entrou (ver ganhos.js). Linha do tempo (idade, em s):
+// 0 a 0,18: "estouro" (aparece crescendo, passa um pouco do tamanho e assenta); depois sobe suave (rápido no
+// começo, devagar no fim); fica opaco até 65% da duração e some no resto. Fonte do jogo (Fredoka) em negrito,
+// dourada com contorno marrom: lê bem sobre qualquer terreno.
+const easeOutBack = x => 1 + 4.2 * (x - 1) ** 3 + 3.2 * (x - 1) ** 2;   // 0 -> 1 passando de 1 e voltando (pico ~1,2)
+const suavizar = x => x * x * (3 - 2 * x);                                // 0 -> 1 com começo e fim macios
+function desenharGanhos() {
+  const textos = ganhos.textos;
+  if (!textos.length) return;
+  const zoomTexto = Math.min(1.8, Math.max(0.85, 1 / camera.zoom));   // legível de longe, sem inchar de perto
+  const retro = 1 + (escalaPixel - 1) * 0.35;                         // no retrô o canvas tem menos pixels: o texto precisa de mais
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (const t of textos) {
+    const idade = tempoReal - t.nascimento;
+    if (idade < 0 || idade > GANHO.duracao) continue;
+    const u = idade / GANHO.duracao;
+    const estouro = idade < 0.18 ? 0.45 + 0.55 * easeOutBack(idade / 0.18) : 1;
+    const alfa = idade < 0.1 ? idade / 0.1 : (u < 0.65 ? 1 : 1 - suavizar((u - 0.65) / 0.35));
+    const subir = GANHO.subida * (1 - (1 - u) ** 3);
+    const tam = GANHO.fonte * (1 + Math.min(0.35, t.valor / 300)) * zoomTexto * retro * estouro;   // valor maior = texto um pouco maior
+    ctx.font = `700 ${tam.toFixed(1)}px ${FONTE_JOGO}`;
+    ctx.globalAlpha = Math.max(0, alfa);
+    const x = t.x + t.dx + Math.sin(idade * 6 + t.fase) * 1.5, y = t.y - t.alt * 0.5 - subir;
+    ctx.lineWidth = Math.max(2, tam * 0.24); ctx.strokeStyle = GANHO.contorno;
+    ctx.strokeText(t.rotulo, x, y);
+    ctx.fillStyle = GANHO.preenchimento;
+    ctx.fillText(t.rotulo, x, y);
+  }
+  ctx.restore();
 }

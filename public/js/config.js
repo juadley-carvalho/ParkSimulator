@@ -18,10 +18,13 @@ const FONTE_JOGO = "'Fredoka', 'Segoe UI', sans-serif";
 
 // Catálogo de terrenos
 const TIPOS = {
-  GRAMA:   { nome: 'Grama', icone: '🌱',   cor: ['#6fbf5a', '#65b350'] },
-  CAMINHO: { nome: 'Caminho', icone: '👣', cor: ['#cbb98b', '#c3b082'] },
-  AGUA:    { nome: 'Água', icone: '💧',    cor: ['#4aa3d8', '#429bd0'] },
+  GRAMA:   { nome: 'Grama', icone: '🌱',   cor: ['#6fbf5a', '#65b350'], corRetro: ['#6fbf5a', '#65a950'] },
+  CAMINHO: { nome: 'Caminho', icone: '👣', cor: ['#cbb98b', '#c3b082'], corRetro: ['#cbb98b', '#c3b064'] },
+  AGUA:    { nome: 'Água', icone: '💧',    cor: ['#4aa3d8', '#429bd0'], corRetro: ['#4aa3d8', '#429bca'] },
 };
+// corRetro: o par do quadriculado nos estilos retrô. Os dois tons de `cor` são tão próximos que o filtro de paleta
+// (#retro em index.html) os funde e a grade some; estes foram escolhidos para continuarem DISTINTOS depois dele.
+// Mudou os níveis do filtro? Reescolha estes pares (o teste de fumaça confere).
 
 // Categorias da barra de construção (a ordem aqui é a ordem das abas). Cada objeto do catálogo
 // escolhe a sua em "categoria"; sem categoria, cai em "cenario". Categoria vazia não aparece.
@@ -282,4 +285,33 @@ const LIXO = {
   // Prioridade do faxineiro: escolhe a tarefa de menor (distância − bônus): vômito "parece" 8 tiles mais perto
   bonusVomito: 8, bonusLixeira: 4,
   // (contratação, salário e passo do faxineiro: FUNCOES.faxineiro)
+};
+
+// Estilo visual (botão 🎨 da barra superior). `escala`: cada "pixel" do desenho ocupa escala x escala
+// pixels da tela (1 = original). `paleta`: reduz as cores com o filtro SVG #retro (index.html).
+// O primeiro da lista é o padrão. A escolha fica no localStorage (CHAVE_ESTILO).
+const ESTILOS_VISUAIS = [
+  { id: 'original', nome: 'Original', escala: 1, paleta: false },
+  { id: 'retro2', nome: 'Retrô 2×', escala: 2, paleta: true },
+  { id: 'retro3', nome: 'Retrô 3×', escala: 3, paleta: true },
+];
+const CHAVE_ESTILO = 'parque.estiloVisual';
+
+// ---------- Dinheiro que entra no caixa: som (efeitos.js) e texto flutuante (ganhos.js) ----------
+const VOLUME_EFEITOS = 0.30;   // volume geral dos efeitos sonoros, de 0 a 1 (a música tem o dela: VOLUME_MUSICA)
+const SOM_MOEDA = {
+  niveis: [6, 25],     // a partir deste valor ($) o som fica mais rico: 1 nota, quinta, arpejo (6 pagamentos juntos também é arpejo)
+  intervaloMin: 0.07,  // s entre dois sons: com centenas de convidados, o excesso fica só no texto
+  vozesMax: 8,         // sons soando ao mesmo tempo
+  arquivos: ['moeda.mp3', 'moeda.wav', 'moeda.ogg'],   // se um existir em public/sons, toca no lugar do sintetizado
+};
+const GANHO = {
+  duracao: 2.0,        // s que o texto flutua (tempo REAL: anima até com o jogo pausado)
+  janela: 0.2,         // s: pagamentos no mesmo lugar dentro deste prazo viram um texto só
+  subida: 34,          // px do mundo que o texto sobe
+  fonte: 15,           // px do mundo; cresce um pouco com o valor e se adapta ao zoom
+  maxPorLugar: 4,      // textos ao mesmo tempo sobre o mesmo lugar (acima disso, soma no mais novo)
+  maxTotal: 80,
+  preenchimento: '#ffd84a',                 // dourado quente: lê bem sobre grama, areia e água
+  contorno: 'rgba(58, 36, 0, 0.92)',        // marrom escuro (mais suave que preto puro)
 };

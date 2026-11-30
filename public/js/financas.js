@@ -26,6 +26,7 @@ function pagar(g, ancora, servico, preco) {
   fin.receitaMes = arred(fin.receitaMes + preco);
   const d = gestao.get(chaveAtr(ancora.gx, ancora.gy));
   if (d) { d.receita = arred(d.receita + preco); d.usos++; }
+  registrarGanho(preco, ancora);   // som e texto "+$" sobre o objeto (ganhos.js)
 }
 
 // Devolve um pagamento (evacuação de brinquedo quebrado): o contrário de pagar, sem desfazer o "uso"
@@ -47,6 +48,7 @@ function pagarEntrada(g) {
   fin.caixa = arred(fin.caixa + preco);
   fin.receitaMes = arred(fin.receitaMes + preco);
   fin.entradasMes = arred(fin.entradasMes + preco);
+  registrarGanho(preco, null);     // sobre o portão
 }
 
 function custoManutencaoMensal() {

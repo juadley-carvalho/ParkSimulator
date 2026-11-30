@@ -96,6 +96,7 @@ function aplicarJogo(doc) {
 
   // --- etapa 2: substituir o estado (mapa e objetos são constantes: copiamos linha a linha) ---
   redimensionarMapa(n);   // daqui em diante MAPA e ENTRADA já são os do save
+  limparGanhos();         // textos flutuantes do parque anterior
   novoMapa.forEach((l, gy) => { mapa[gy] = l; });
   novoObjetos.forEach((l, gy) => { objetos[gy] = l; });
 
