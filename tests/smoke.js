@@ -450,7 +450,7 @@ async function abrirJogo(base) {
         registrado: fin.balanco.investimentos,
         reiniciado: fin.investimentosMes,
         linha: $('balanco').textContent,
-        resultadoNegativo: $('balanco b').classList.contains('resultado-negativo'),
+        resultadoNegativo: document.querySelector('#balanco b').classList.contains('resultado-negativo'),
         resultado: fin.balanco.receita - fin.balanco.manut - fin.balanco.juros -
           fin.balanco.salarios - fin.balanco.investimentos
       });
@@ -466,7 +466,7 @@ async function abrirJogo(base) {
     run(`fin.balanco.receita = fin.balanco.manut + fin.balanco.juros +
       fin.balanco.salarios + fin.balanco.investimentos + 1; atualizarFinancasUI()`);
     ok('resultado zero ou positivo mantém a cor normal',
-      !run("$('balanco b').classList.contains('resultado-negativo')"));
+      !run("document.querySelector('#balanco b').classList.contains('resultado-negativo')"));
     run("$('modalFin').classList.remove('aberto'); novoJogoLivre(32)");
   });
 

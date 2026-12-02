@@ -7,8 +7,8 @@
   Manual do jogador. Feito para impressão A4: gerar-pdf.js (pasta ferramentas) abre esta página no Edge sem
   janela, preenche os números de página do índice e grava Manual-Parque-de-Diversoes.pdf.
   Cada <section class="pagina-inicio"> começa numa página nova (é isso que permite calcular o índice).
-  As imagens vêm de img/ (geradas por capturar.js). Os números foram conferidos em public/js/config.js,
-  public/js/objetos.js e public/cenarios/*.json (versão v1.13.1).
+  As imagens vêm de img/ (geradas por capturar.js).   Os números foram conferidos em public/js/config.js,
+  public/js/objetos.js e public/cenarios/*.json (estado v1.15.6).
 -->
 <style>
 @font-face { font-family: 'Fredoka'; src: url('../../public/fonts/fredoka-latin.woff2') format('woff2'); font-weight: 300 700; }
@@ -125,6 +125,7 @@ figcaption { font-size: 8.8pt; color: var(--suave); margin-top: 3pt; font-style:
 .poses figure { margin: 0 0 8pt; }
 .poses img { width: 100%; }
 .grade3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8pt; align-items: start; break-inside: avoid; }
+#cap8 .estreita { flex: 0 0 30% !important; }
 </style>
 </head>
 <body>
@@ -139,7 +140,7 @@ figcaption { font-size: 8.8pt; color: var(--suave); margin-top: 3pt; font-style:
     <div class="sub">Construa, cuide e encha de alegria o seu parque!</div>
   </div>
   <div class="rodape">
-    <span class="selo">🎢 Versão 1.13</span>
+    <span class="selo">🎢 Versão 1.15.6</span>
     <span class="txt">9 atrações · 4 cenários · mapas de 24 a 64 tiles<br>Simulador isométrico inspirado em RollerCoaster Tycoon</span>
   </div>
 </section>
@@ -229,16 +230,28 @@ figcaption { font-size: 8.8pt; color: var(--suave); margin-top: 3pt; font-style:
     <tr><td><span class="tecla">Espaço</span></td><td>Pausa / continua (volta à última velocidade).</td></tr>
     <tr><td><span class="tecla">1</span> <span class="tecla">2</span> <span class="tecla">3</span></td><td>Velocidade 1×, 2× e 4×.</td></tr>
     <tr><td><span class="tecla">Esc</span></td><td>Fecha a janela aberta; sem janela, fecha os painéis laterais.</td></tr>
+    <tr><td>Botão <b>🎨</b></td><td>Alterna o estilo visual Original / Retrô 2× / Retrô 3×.</td></tr>
   </table>
 
   <figure><img src="img/interface.png" alt=""><figcaption>A tela de jogo: barra superior, HUD à esquerda, painel do convidado selecionado à direita e a barra de construção embaixo.</figcaption></figure>
+
+  <div class="lado">
+    <figure class="estreita"><img src="img/estilo-retro.png" alt=""><figcaption>O mesmo parque no estilo Retrô 3×.</figcaption></figure>
+    <div>
+      <h3 style="margin-top:0">Estilo visual</h3>
+      <p>O botão <b>🎨</b> da barra superior alterna entre <b>Original</b>, <b>Retrô 2×</b> e
+      <b>Retrô 3×</b>. É só uma mudança de aparência: o parque continua funcionando do mesmo jeito. A escolha
+      fica guardada neste navegador.</p>
+    </div>
+  </div>
 
   <h3>A barra superior</h3>
   <figure><img src="img/barra-superior.png" alt=""><figcaption>Nome do parque, data, avaliação, caixa e dívida; velocidades; janelas; música e tela inicial.</figcaption></figure>
   <p>Da esquerda para a direita: o <b>nome do parque</b>, o <b>dia, mês e ano</b>, a <b>⭐ avaliação</b>, o
   <b>💰 caixa</b> (fica vermelho se negativo) e a <b>🏦 dívida</b>. Depois vêm os botões de velocidade
   (<b>⏸ 1× 2× 4×</b>), as janelas <b>📊 Finanças</b>, <b>🎡 Parque</b> e <b>💾 Salvar / Carregar</b>, o botão de
-  <b>música</b> e o <b>🏠</b> (tela inicial). Avisos como “Saldo insuficiente” aparecem num balão logo abaixo.</p>
+  <b>música</b>, o botão <b>🎨 de estilo visual</b> e o <b>🏠</b> (tela inicial). Avisos como “Saldo insuficiente”
+  aparecem num balão logo abaixo.</p>
 
   <div class="lado">
     <figure class="estreita"><img src="img/hud.png" alt=""><figcaption>O HUD.</figcaption></figure>
@@ -782,14 +795,28 @@ figcaption { font-size: 8.8pt; color: var(--suave); margin-top: 3pt; font-style:
     <li><b>manutenção</b> de todos os objetos (veja as fichas: de $2 por árvore a $200 pela montanha-russa);</li>
     <li><b>salários</b>: $150 por faxineiro e $200 por mecânico.</li>
   </ul>
-  <p>O <b>balanço</b> do mês (receita − manutenção − juros − salários, número de visitantes, receita por
-  visitante e quantos brinquedos quebraram) fica na janela Finanças. Brinquedo quebrado continua cobrando
-  manutenção. O caixa pode ficar <b>negativo</b> no fechamento: não há falência, mas sem
+  <p>O <b>balanço</b> mostra receita, visitantes, receita média por visitante, entradas, recusas no portão,
+  quebras e os gastos do mês. O resultado desconta <b>manutenção, juros, salários e investimentos</b>
+  (construções, terreno e contratações pagos naquele mês). Brinquedo quebrado continua cobrando manutenção.
+  O caixa pode ficar <b>negativo</b> no fechamento: não há falência, mas sem
   dinheiro você não constrói, não contrata e não paga parcelas.</p>
+  <div class="quadro info"><span class="t">Veja para onde vai o dinheiro</span>Na janela 📊 Finanças, clique em
+  <b>🔧 Custos detalhados de manutenção</b>. As abas separam funcionários, brinquedos, lojas e outros itens;
+  o rodapé soma os salários e a manutenção mensal de cada grupo.</div>
+  <div class="grade2">
+    <figure><img src="img/custos-funcionarios.png" alt=""><figcaption>Custos detalhados: funcionários, funções, salários e atividade.</figcaption></figure>
+    <figure><img src="img/custos-brinquedos.png" alt=""><figcaption>Aba Brinquedos: manutenção, estado, desgaste, corridas e consertos.</figcaption></figure>
+  </div>
+  <p>Na aba <b>Funcionários</b>, confira salário mensal, tempo de serviço, limpezas e consertos. Em
+  <b>Brinquedos</b>, cada linha mostra a localização, a manutenção, o estado atual, o desgaste, as corridas e os
+  consertos. <b>Lojas</b> lista manutenção, usos, receita total e preços atuais; <b>Outros itens</b> lista os
+  demais objetos com manutenção. O rodapé compara os subtotais e apresenta o total mensal.</p>
   <h3>Construir e demolir</h3>
   <p>Construir cobra o preço na hora; sem saldo, nada é construído (“Saldo insuficiente”). Demolir devolve
-  <b>50%</b> do custo. Pintar caminho custa $10 por tile e água $25. Antes de construir, pense: a atração vai
-  render mais do que custa de manutenção por mês? Brinquedos vazios afundam o caixa.</p>
+  <b>50%</b> do custo. Pintar caminho custa $10 por tile e água $25. O custo de cada obra e contratação aparece
+  brevemente no mapa como valor negativo; pagamentos de convidados aparecem positivos, e as compras em lojas e
+  brinquedos também tocam um tilintar. Antes de construir, pense: a atração vai render mais do que custa de
+  manutenção por mês? Brinquedos vazios afundam o caixa.</p>
   <h3>O ingresso do parque</h3>
   <p>Na janela <b>🎡 Parque</b> você define o <b>preço da entrada</b> (começa em $0). Ele é cobrado na chegada.
   Cada convidado só entra se a entrada custar até uma fração do dinheiro que trouxe (de 15% a 45%, conforme a
@@ -975,7 +1002,9 @@ figcaption { font-size: 8.8pt; color: var(--suave); margin-top: 3pt; font-style:
   <p>O botão de música da barra superior alterna entre três modos: <b>🎵 músicas</b> (arquivos .mp3 colocados na
   pasta <i>public/musicas</i> do jogo, tocados em ordem aleatória), <b>🎹 som sintetizado</b> (o burburinho de uma
   multidão e uma valsa de realejo composta na hora, sempre diferente) e <b>🔇 desligado</b>. Sem arquivos .mp3, o
-  jogo usa o som sintetizado. O navegador só deixa o som começar depois do primeiro clique ou tecla.</p>
+  jogo usa o som sintetizado. O navegador só deixa o som começar depois do primeiro clique ou tecla. O tilintar
+  das compras em lojas e brinquedos é um efeito separado: ele continua funcionando mesmo com a música de fundo
+  desligada.</p>
 </section>
 
 <!-- ======================= 14 ======================= -->

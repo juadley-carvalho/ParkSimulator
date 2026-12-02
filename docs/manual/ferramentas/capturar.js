@@ -145,6 +145,12 @@ async function main() {
     await salvar('painel-convidado.png', await avaliar(`(r => ({ x: r.x - 6, y: r.y - 6, width: r.width + 12, height: r.height + 12 }))(retangulo('#painel'))`));
     await salvar('barra-superior.png', await avaliar(`(r => ({ x: r.x - 6, y: r.y - 6, width: r.width + 12, height: r.height + 12 }))(retangulo('#fin'))`));
     await salvar('hud.png', await avaliar(`(r => ({ x: r.x - 6, y: r.y - 6, width: r.width + 12, height: r.height + 12 }))(retangulo('#hud'))`));
+    // Estilo Retrô: a lógica permanece idêntica; o botão e o canvas mostram a apresentação pixelada.
+    await avaliar(`aplicarEstiloVisual('retro3'); true`);
+    await quadro();
+    await salvar('estilo-retro.png');
+    await avaliar(`aplicarEstiloVisual('original'); true`);
+    await quadro();
     await avaliar(`definirVelocidade(0); true`);
     await quadro();
     await salvar('pausado.png', await avaliar(`(r => ({ x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }))(retangulo('#pausado'))`));
@@ -185,6 +191,23 @@ async function main() {
     await avaliar(`mostrarUI(true); $('btnFin').click(); true`);
     await quadro();
     await salvar('janela-financas.png', await janela('#modalFin'));
+    // Nova janela de custos detalhados (v1.15.6): captura cada aba com o parque de demonstração.
+    await tamanho(L, 1200);
+    await avaliar(`$('btnCustosDetalhados').click(); true`);
+    await quadro();
+    const janelaCustos = await janela('#modalCustosManutencao');
+    for (const [aba, nome] of [
+      ['funcionarios', 'custos-funcionarios.png'],
+      ['brinquedos', 'custos-brinquedos.png'],
+      ['lojas', 'custos-lojas.png'],
+      ['outros', 'custos-outros.png'],
+    ]) {
+      await avaliar(`document.querySelector('[data-aba-custos="${aba}"]').click(); true`);
+      await quadro();
+      await salvar(nome, janelaCustos);
+    }
+    await avaliar(`$('btnFecharCustos').click(); true`);
+    await tamanho(L, A);
     await avaliar(`fecharJanelas(); true`);
     await tamanho(L, 1750);   // a janela do parque é comprida: tela alta para caber inteira
     await avaliar(`$('btnParque').click(); true`);

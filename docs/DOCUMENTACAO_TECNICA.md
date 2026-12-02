@@ -1,6 +1,6 @@
 # Parque de Diversões — Documentação técnica
 
-Referência para quem vai ler, manter ou estender o código do jogo (versão **v1.10.0**). Todos os números
+Referência para quem vai ler, manter ou estender o código do jogo (estado atual: **v1.15.6**). Todos os números
 abaixo foram conferidos no código (`public/js/config.js`, `public/js/objetos.js`, `public/cenarios/*.json`);
 se mudar o balanceamento, atualize este arquivo. O manual do jogador fica em `docs/manual/`.
 
@@ -59,8 +59,25 @@ public/
   fonts/               Fredoka (fredoka-latin.woff2, licença OFL.txt), funciona offline
   musicas/             .mp3 opcionais para a música de fundo (LEIA-ME.md)
   cenarios/            primeiro-parque, lagoa-azul, heranca-falida, so-ingresso (.json)
-  js/                  22 scripts clássicos (tabela abaixo)
+  js/                  24 scripts clássicos (tabela abaixo)
 ```
+
+### O que mudou desde a v1.13.3
+
+Não há tags Git de versão no repositório; usei como referência o commit `c82561a` (v1.13.3) e o
+histórico até `7159226` (v1.15.6). As mudanças de jogo que afetam a documentação são:
+
+- **v1.15.0:** estilo visual Original, Retrô 2× e Retrô 3×, com redução da resolução do canvas e filtro de
+  paleta; não altera simulação nem coordenadas. Entrou também o teste de fumaça automatizado.
+- **v1.15.2:** efeito sonoro de moeda nas compras/pagamentos, sintetizado via Web Audio, separado da música.
+- **v1.15.3:** necessidades rebalanceadas: fome e sede aumentam mais lentamente e a perda de felicidade foi
+  ajustada. Os valores vigentes estão em `config.js` e `necessidades.js`.
+- **v1.15.4–v1.15.5:** cobranças de manutenção/salários, compras, construções e contratações mostram valores
+  flutuantes sobre a posição correspondente; as animações seguem o tempo do jogo.
+- **v1.15.6:** a janela Finanças ganhou balanço com investimentos e o detalhamento de manutenção por
+  funcionários, brinquedos, lojas e outros itens.
+
+Os commits v1.15.1 e as alterações dos testes não acrescentaram comportamento de jogo visível.
 
 ### Ordem dos scripts (e por que ela importa)
 
@@ -69,12 +86,14 @@ arquivo é visível em todos os outros. O `index.html` os carrega nesta ordem:
 
 ```
 config → utils → dom → estado → iso → desenho → objetos → atracoes → necessidades → convidados → entrada
-→ financas → avaliacao → lixo → ui → barra → salvar → cenarios → ParkAudio → musica → input → main
+→ financas → avaliacao → lixo → manutencao → ui → barra → salvar → cenarios → ParkAudio → musica
+→ estilo → input → main
 ```
 
 - **Código de nível superior** (executado na carga) só pode usar o que já foi carregado. Ex.: `OBJETOS`
   (objetos.js) cita as funções `desenhar*` ao ser criado, então `desenho.js` vem antes; `estado.js` usa `MAPA`,
-  `SALDO_INICIAL` etc. de `config.js`; `musica.js` faz `new ParkAudio()` na carga, então `ParkAudio.js` vem antes.
+  `SALDO_INICIAL` etc. de `config.js`; `musica.js` cria `ParkAudio` ao carregar, então `ParkAudio.js` vem antes;
+  `estilo.js` fornece `fatorCanvas()` usado por `input.js`, portanto também precisa vir antes dele.
 - **Dentro de funções** a ordem não importa: elas só rodam depois que todos os scripts carregaram
   (por exemplo, `objetos.js` chama `novaAtracao`, de `atracoes.js`, dentro de `construir`).
 - **TDZ (*temporal dead zone*)**: `const f = () => ...` não existe antes da linha que a define
@@ -93,8 +112,8 @@ config → utils → dom → estado → iso → desenho → objetos → atracoes
 | Camada | Arquivos | Regra |
 |---|---|---|
 | Dados | `estado.js` (+ `fin`, `parque`, `partida`, `avaliacao`, mapas `Map`) | só dados mutáveis e consultas simples |
-| Lógica | `atualizar*(dt)` em convidados, atracoes, lixo, financas, entrada, avaliacao, cenarios | alteram o estado; nunca desenham |
-| Desenho | `desenho.js` | só lê o estado e pinta o canvas |
+| Lógica | `atualizar*(dt)` em convidados, atrações, lixo, manutenção, finanças, entrada, avaliação e cenários | alteram o estado; nunca desenham |
+| Desenho | `desenho.js` | lê o estado e pinta o canvas, inclusive textos transitórios de dinheiro |
 | Interface HTML | `ui.js`, `barra.js`, `salvar.js`, `cenarios.js`, `musica.js` | painéis, janelas e botões |
 | Entrada | `input.js` (mouse, roda, tecla Z), `ui.js` (Esc, Espaço, 1/2/3) | `aplicar(gx, gy)` é a única função que muda o mapa por ação do jogador |
 
@@ -110,7 +129,7 @@ loop(t):
   enquanto resta > 0 e fase === 'jogando':
       simular(min(resta, PASSO_MAX))               // subpassos de no máximo 0,1 s
   atualizarAutosave(dtReal)                        // tempo REAL
-  desenhar(); atualizar HUD, painéis, finanças, janela do parque, barra e objetivo
+  desenhar(); atualizar HUD, painéis, finanças/custos, janela do parque, barra e objetivo
   requestAnimationFrame(loop)
 
 simular(dt):
@@ -124,6 +143,8 @@ simular(dt):
   O laço para no meio se a fase mudar (um cenário vencido no 2º subpasso não roda o 3º).
 - **Lógica nova vai em `simular(dt)`**, nunca direto no `loop` (senão ignora pausa e velocidade).
 - `atualizarLotacao` roda antes de `atualizar` porque o passo de cada convidado depende do aperto.
+- Valores flutuantes são atualizados por `simular(dt)` e desenhados por `desenharValoresFlutuantes()`;
+  não se animam durante a pausa. Avisos e autosave usam relógio real.
 
 ### Fases (`fase`, estado.js)
 
@@ -162,7 +183,7 @@ pausado (avisos, autosave "a cada minuto") usa `tempoReal`, não `tempo`. Nenhum
 
 | `Map` | Valor | Quem cria / remove |
 |---|---|---|
-| `atracoes` | `{ chave, ancora, fila: [g], passageiros: [g], fase: 'carregando'|'rodando', tCarga, resta, angulo }` | `construir` (se o serviço tem `capacidade`) / `desmontarAtracao` |
+| `atracoes` | `{ chave, ancora, fila: [g], passageiros: [g], fase: 'carregando'|'rodando', tCarga, resta, angulo, desgaste, corridas, garantia, consertos, quebrada, quebraEm, tQuebrada }` | `construir` (se o serviço tem `capacidade`) / `desmontarAtracao`; defeitos e estado da corrida em `atracoes.js`/`manutencao.js` |
 | `gestao` | `{ precos: { servico: $ }, receita, usos }` (todo objeto com `servicos`) | `construir` / `removerObjeto` |
 | `rotacoes` | `1 | 2 | 3` (girado 90°, 180°, 270°); ausente = 0 | `construir` (só atrações) / `removerObjeto` |
 | `lixeiras` | itens dentro (0 a 30) | `construir` (objeto com `lixeira`) / `removerObjeto` |
@@ -174,15 +195,16 @@ pausado (avisos, autosave "a cada minuto") usa `tempoReal`, não `tempo`. Nenhum
 | Nome | Conteúdo |
 |---|---|
 | `convidados` | lista de convidados (abaixo) |
-| `funcionarios` | faxineiros `{ numero, nome, x, y, alvo, anterior, tarefa: {gx,gy}|null, trabalho (s restantes), recolheu, recolheuMes }` |
-| `fin` (`finInicial()`) | `caixa` 15000, `divida` 15000, `juros` 0,03, `mes` 1 (contador crescente), `tMes` (s no mês), `receitaMes`, `visitantesMes`, `entradasMes`, `recusasMes`, `queixasMes` {tipo: n}, `balanco` (último mês fechado ou null), `aviso`, `avisoOk`, `tAviso` |
-| `fin.balanco` | `{ mes, receita, manut, juros, salarios, visitantes, entradas, recusas, queixas, nota }` |
+| `funcionarios` | `{ numero, nome, funcao, x, y, alvo, anterior, tarefa, trabalho, mesContratacao, limpezas, recolheu, recolheuMes, conserto, consertos, consertosMes, passo, movendo, olhaX, olhaY }`; faxineiro usa `tarefa` e contadores de limpeza, mecânico usa `conserto` e contadores de reparos |
+| `fin` (`finInicial()`) | `caixa` 15000, `divida` 15000, `juros` 0,03, `mes` 1 (contador crescente), `tMes` (s no mês), `receitaMes`, `investimentosMes`, `visitantesMes`, `entradasMes`, `recusasMes`, `quebrasMes`, `queixasMes` {tipo: n}, `balanco` (último mês fechado ou null), `aviso`, `avisoOk`, `tAviso` |
+| `fin.balanco` | `{ mes, receita, manut, juros, salarios, investimentos, visitantes, entradas, recusas, quebras, queixas, nota }` |
 | `parque` (`parqueInicial()`) | `{ nome: 'Meu parque', precoEntrada: 0 }` |
 | `avaliacao` (`avaliacaoInicial()`) | `{ nota: 500, alvo: 500, tCalculo: 0, saidas, infelizes, chegadas, recusas }` (contagens que decaem) |
 | `partida` (`partidaInicial()`) | `{ modo: 'livre'|'cenario', cenario (id), nome, objetivo: {tipo, valor, prazo, meses}|null, liberados: [chaves]|null, precosTravados, inicio (patrimônio inicial), sequencia, visitantes, concluido }` |
 | `stats` | `{ sairam }` (total de convidados que saíram) |
 | `camera` | `{ x, y, zoom }` (translação em px de tela e escala) |
-| Globais `let` | `hover`, `tempo`, `tempoReal`, `tAnterior`, `tChegada`, `velocidade`, `velocidadeAntes`, `fase`, `ferramenta {camada, chave}`, `rotacaoAtual`, `modo` (null/'mover'/'pintar'), `ultimo`, `selecionado` (convidado), `selObj` (chave da âncora), `selFunc` (faxineiro), `jogoEmAndamento`, `categoriaAberta` |
+| Efeitos visuais | `valoresFlutuantes` (valor, texto, posição e instante; transitório, não serializado), `escalaPixel` (1, 2 ou 3; preferência visual) |
+| Globais `let` | `hover`, `tempo`, `tempoReal`, `tAnterior`, `tChegada`, `velocidade`, `velocidadeAntes`, `fase`, `ferramenta {camada, chave}`, `rotacaoAtual`, `modo` (null/'mover'/'pintar'), `ultimo`, `selecionado` (convidado), `selObj` (chave da âncora), `selFunc` (funcionário), `jogoEmAndamento`, `categoriaAberta`, `abaCustosAtiva` |
 
 `ferramenta.camada`: `'terreno'` (chave = tipo), `'objeto'` (chave de `OBJETOS`), `'inspecionar'`,
 `'remover'` (demolir), `'contratar'` (faxineiro).
@@ -209,6 +231,8 @@ pausado (avisos, autosave "a cada minuto") usa `tempoReal`, não `tempo`. Nenhum
 | `capricho` | U(0, 1) | 0 = larga o lixo logo; 1 = segura até 30 s procurando lixeira |
 | `n` | fome U(10,50), sede U(10,50), banheiro U(0,30), nausea U(0,10), energia U(60,100), felicidade U(60,100) | necessidades (fome/sede/banheiro/náusea: 100 = pior; energia/felicidade: 100 = melhor) |
 | `cor` | hsl aleatório | cor da roupa |
+| `corCalca` | uma das `CORES_CALCA` | cor da calça |
+| `passo`, `movendo`, `olhaX`, `olhaY` | fase aleatória, false, 1, 0 | progresso da passada, movimento no subpasso e direção visual; só desenho |
 | (depois) `saindo`, `foi`, `aperto` | — | decidiu ir embora; chegou na saída; excesso de lotação no tile |
 
 Invariantes úteis em testes: convidado `esperando` está na `fila` de uma atração; `brincando` está nos
@@ -288,9 +312,11 @@ atração (ou `undefined` na prévia), rotação 0–3 e âncora `{gx, gy}` (`nu
 | `desenharTile` | `gx, gy` | piso do tile (e a borda de terra nas bordas do mapa) | `desenhar` |
 | `caixaRet` | `cx, cy, w, h, alt, corTopo, corEsq, corDir` | caixa retangular w×h tiles | banco, lixeira, atrações |
 | `desenharArvore` | `cx, cy` | árvore | `OBJETOS.ARVORE` |
+| `sentadoNoBanco` | `g` | verifica se o convidado continua sentado num banco válido | `desenhar` |
 | `desenharBanco` | `cx, cy, atr, rot, ancora` | um banco em cada lado sem caminho | `OBJETOS.BANCO` |
 | `desenharLixeira` | `cx, cy, atr, rot, ancora` | cesto na borda; papéis aparecem a partir de 75% | `OBJETOS.LIXEIRA` |
 | `desenharSujeira` | — | papéis, copos, palitos e vômito no chão | `desenhar` (após o terreno) |
+| `desenharFuncionario` | `f` | boneco com uniforme e ferramenta da função | `desenhar` |
 | `desenharFaxineiro` | `f` | faxineiro com vassoura (balança trabalhando) | `desenhar` |
 | `desenharBarraca` | `cx, cy` | barraca de comida | `OBJETOS.BARRACA` |
 | `entre` | `a, b, t, alt` | interpolação entre dois pontos (com altura) | desenhos |
@@ -315,8 +341,15 @@ atração (ou `undefined` na prévia), rotação 0–3 e âncora `{gx, gy}` (`nu
 | `desenharToboga` | `cx, cy, atr, rot` | torre e rampa com 4 pistas; passageiro descendo | `OBJETOS.TOBOGA` |
 | `desenharPortao` | — | portão de circo da entrada com placa do nome do parque | `desenhar` |
 | `desenharFila` | `a, cx, cy, alt` | rótulo "Fila n/12" | `desenhar` |
+| `desenharFumaca` | `x, y, clara` | fumaça escura de quebra ou clara durante reparo | atrações quebradas |
 | `desenharConvidado` | `g` | boneco, lixo na mão, seleção, ícone e balão | `desenhar` |
 | `desenharBalao` | `bx, by, icone` | balão de pensamento | `desenharConvidado` |
+| `limparPose` | `camisa, calca` | zera e reutiliza a estrutura da pose do boneco | funções de pose |
+| `modulo` | `a, n` | módulo positivo usado para fases circulares de animação | poses |
+| `poseDoConvidado` | `g` | preenche o objeto global reutilizável `POSE` | `desenharConvidado` |
+| `poseDoFuncionario` | `f` | preenche `POSE` com movimento e trabalho do funcionário | `desenharFuncionario` |
+| `desenharBoneco` | `x, y, p` | desenha o corpo humano conforme a pose preparada | convidado e funcionário |
+| `desenharValoresFlutuantes` | — | anima despesas e receitas sobre as coordenadas do mundo | `desenhar` |
 | `corDaFerramenta` | — | cor da prévia conforme a ferramenta | `desenhar` |
 | `desenharLotacao` | — | mancha vermelha nos tiles lotados | `desenhar` |
 | `desenhar` | — | quadro inteiro: terreno visível, lotação, sujeira, objetos+convidados+faxineiros+portão ordenados por profundidade, prévia da ferramenta (pegada, canais tracejados, "fantasma") | `loop` |
@@ -368,6 +401,7 @@ Constantes: `OBJETOS` (seção 6), `DIRECOES_ROT`.
 | `servicosPerto` | `x, y, servico, g` | objetos no tile ou vizinhos que oferecem o serviço (filtra preço e intensidade se `g`) | `buscarServico` |
 | `atratividade` | `g, servico, def, ancora, dist` | felicidade líquida esperada do brinquedo | `buscarServico` |
 | `buscarServico` | `sx, sy, servico, g` | BFS por caminhos; simples = o mais próximo; fila = maior atratividade > 0 | `decidirNecessidade`, `queixarDaFalta` |
+| `sentarNoBanco` | `g, ancora` | escolhe um assento livre no lado do banco com menos gente | `iniciarServico` |
 | `iniciarServico` | `g, servico, r` | paga e usa (simples) ou entra na fila | `decidirNecessidade` |
 | `decidirNecessidade` | `g, cx, cy` | saída > necessidade mais urgente ≥ 0,6 que ele consiga atender | `escolherAlvo` |
 | `queixarDaFalta` | `g, cx, cy, servico` | queixa de fome/sede/banheiro ou "caro" | `decidirNecessidade` |
@@ -390,6 +424,7 @@ Constante: `QUEIXA_DA_FALTA` (`comida→fome`, `bebida→sede`, `banheiro→banh
 | `fatorDeLotacao` | `g` | multiplicador do passo (1 até 0,5) | `atualizar` |
 | `atualizarLotacao` | `dt` | refaz `lotacao`, aplica aperto e queixa "lotado" | `simular` |
 | `resumoLotacao` | — | `{ apertados, tiles }` para a janela do parque | `atualizarParqueUI` |
+| `registrarPasso` | `p, dx, dy, dist, passo` | atualiza fase de caminhada e direção de tela, sem criar pose | `atualizar`, `atualizarFuncionarios` |
 | `atualizar` | `dt` | necessidades, uso de serviço e movimento de cada convidado | `simular` |
 
 ### entrada.js
@@ -410,6 +445,7 @@ Constante: `QUEIXA_DA_FALTA` (`comida→fome`, `bebida→sede`, `banheiro→banh
 | `pagar` | `g, ancora, servico, preco` | convidado paga; caixa, receita do mês e do objeto; preço positivo exibe o valor e toca moeda | serviços, embarque |
 | `mostrarValorFlutuante` | `valor, gx, gy` | adiciona valor temporário à posição em coordenadas da grade; formata sempre dois dígitos de centavos | compras, construção, contratação, fechamento mensal |
 | `atualizarValoresFlutuantes` | — | remove textos que terminaram a animação | `simular` |
+| `devolver` | `g, ancora, valor` | reembolsa passageiro evacuado e estorna receita, sem alterar o contador de usos | `atualizarQuebrada` |
 | `pagarEntrada` | `g` | cobra o ingresso do parque | `atualizarEntrada` |
 | `custoManutencaoMensal` | — | soma das manutenções (só âncoras) | fechamento, janela |
 | `patrimonio` | — | caixa − dívida + 50% do custo dos objetos | objetivo "lucro" |
@@ -433,7 +469,7 @@ Constante: `QUEIXA_DA_FALTA` (`comida→fome`, `bebida→sede`, `banheiro→banh
 | `fracaoMaxEntrada` | — | fração máxima do dinheiro que o convidado aceita pagar de ingresso | entrada, janela |
 | `escalaChegada` | — | multiplicador do intervalo de chegada | entrada, janela |
 | `registrarQueixa` | `tipo` | +1 em `fin.queixasMes` | `pensar`, entrada |
-| `pensar` | `g, tipo` | balão de 3 s e queixa (no máx. 1 a cada 30 s por tipo e convidado) | gatilhos |
+| `pensar` | `g, tipo` | balão de 5 s e queixa (no máx. 1 a cada 30 s por tipo e convidado) | gatilhos |
 | `queixasOrdenadas` | `queixas` | lista `[tipo, n]` da mais comum para a menos | janela do parque |
 
 ### lixo.js
@@ -460,11 +496,30 @@ Constante: `QUEIXA_DA_FALTA` (`comida→fome`, `bebida→sede`, `banheiro→banh
 | `duracaoDoTrabalho` | `gx, gy` | 2 s (lixeira), 3 s (vômito) ou 1 s (lixo) | `decidirFaxineiro` |
 | `escolherTarefa` | `f, cx, cy` | tarefa de menor (distância − bônus), fora as reservadas | `decidirFaxineiro` |
 | `concluirTrabalho` | `f` | esvazia a lixeira ou recolhe um item; conta uma limpeza concluída | `atualizarFuncionarios` |
-| `decidirFaxineiro` | `f` | trabalha, segue para a tarefa ou patrulha | `atualizarFuncionarios` |
-| `atualizarFuncionarios` | `dt` | movimento e trabalho de todos os faxineiros | `simular` |
+| `quantosDaFuncao` | `funcao` | conta faxineiros ou mecânicos ativos | decisões de manutenção, custos e painéis |
+| `decidirFuncionario` | `f` | redireciona ao caminho e chama o comportamento da função | `atualizarFuncionarios` |
+| `decidirFaxineiro` | `f, cx, cy` | trabalha, segue para a tarefa ou patrulha | `decidirFuncionario` |
+| `irAte` | `f, cx, cy, t` | define o primeiro passo de caminho até uma tarefa | faxineiro e mecânico |
+| `patrulhar` | `f, cx, cy` | escolhe um caminho adjacente sem voltar, quando possível | faxineiro e mecânico |
+| `atualizarFuncionarios` | `dt` | movimento e trabalho de faxineiros e mecânicos | `simular` |
 | `resumoLimpeza` | — | contagens para a janela do parque | `atualizarParqueUI` |
 
 Constante: `TIPOS_SUJEIRA` = `['papel', 'copo', 'palito', 'vomito']`.
+
+### manutencao.js
+
+| Função | Parâmetros | O que faz | Quem chama |
+|---|---|---|---|
+| `chanceDeQuebra` | `a` | calcula chance de quebra, respeitando a garantia e o teto | `sortearDefeito`, painel da atração |
+| `sortearDefeito` | `a, def` | soma uso/desgaste e sorteia se/quando quebra na corrida | `atualizarAtracoes` |
+| `quebrar` | `a` | marca defeito, desfaz a fila, registra queixas e avisa | `atualizarAtracoes` |
+| `emConserto` | `a` | encontra o mecânico que está reparando a atração | manutenção, interface |
+| `atualizarQuebrada` | `a, dt` | aplica perda de felicidade e evacua/devolve o ingresso se exceder o resgate | `atualizarAtracoes` |
+| `consertar` | `a` | remove desgaste parcial, aplica garantia e reinicia carga quando não há passageiros | `concluirConserto` |
+| `pontosDeConserto` | `f` | mapeia caminhos vizinhos a brinquedos quebrados não reservados | `decidirMecanico` |
+| `decidirMecanico` | `f, cx, cy` | escolhe atração alcançável, anda até ela, conserta ou patrulha | `decidirFuncionario` |
+| `concluirConserto` | `f` | finaliza reparo e atualiza os contadores do mecânico | `atualizarFuncionarios` |
+| `resumoManutencao` | — | retorna brinquedos quebrados, mecânicos, quebras e reparos do mês | `atualizarParqueUI` |
 
 ### ui.js
 
@@ -475,6 +530,7 @@ Constante: `TIPOS_SUJEIRA` = `['papel', 'copo', 'palito', 'vomito']`.
 | `selecionarFuncionario` | `f` | painel do faxineiro (botão Demitir) | `selecionar` |
 | `selecionarObjeto` | `k` | painel de preços do objeto (campos editáveis) | `selecionar` |
 | `atualizarPainelObj` | — | estatísticas do objeto/faxineiro selecionado | `loop` |
+| `textoManutencao` | `a` | texto de estado, desgaste, chance, corridas e garantia da atração | `atualizarPainelObj` |
 | `atualizarFinancasUI` | — | barra superior, aviso, botões de velocidade e balanço mensal com investimentos | `loop` |
 | `dadosCustosManutencao` | — | agrupa funcionários e objetos por categoria e calcula os dados exibidos | tela de custos |
 | `desenharTabelaCustos` | `id, colunas, linhas, mensagemVazia` | cria tabela de dados sem inserir texto externo como HTML | tela de custos |
@@ -599,11 +655,25 @@ compassos), `ESCALA_MAIOR`, `TONS` (Dó, Fá, Sol, Ré), `RITMOS`, `ANTECEDENCIA
 Constantes: `musica` `{ lista, ordem, pos, modo, falhas, audio, sintese }`, `MODOS_MUSICA`.
 O primeiro clique/tecla também libera o `AudioContext` para efeitos, independente do modo da música.
 
+### estilo.js
+
+| Função | Parâmetros | O que faz | Quem chama |
+|---|---|---|---|
+| `fatorCanvas` | — | densidade do canvas para o estilo atual e `devicePixelRatio` | `ajustarTamanho`, conversões do desenho/input |
+| `estiloPorId` | `id` | procura um estilo cadastrado; usa o primeiro se o id não existir | preferência, alternância |
+| `estiloSalvo` | — | lê a escolha de `localStorage`, com fallback seguro | `iniciarEstiloVisual` |
+| `estiloAtual` | — | devolve o estilo correspondente a `escalaPixel` | botão, alternância |
+| `aplicarEstiloVisual` | `id, { salvar = true }` | define escala, classes de pixel/paleta, redimensiona e opcionalmente persiste | inicialização, botão |
+| `atualizarBotaoEstilo` | — | atualiza o ícone e a dica com o estilo atual e o próximo | aplicar |
+| `iniciarEstiloVisual` | — | liga o botão 🎨 e restaura a preferência | `main.js` |
+
+Constantes no arquivo: `ESTILOS_VISUAIS` e `CHAVE_ESTILO` (os valores são detalhados na seção 5).
+
 ### input.js
 
 | Função | Parâmetros | O que faz | Quem chama |
 |---|---|---|---|
-| `ajustarTamanho` | — | canvas = janela × `devicePixelRatio` | carga, `resize` |
+| `ajustarTamanho` | — | canvas = janela × `fatorCanvas()` (DPR ajustado ao estilo; não usar `canvas.width` para coordenadas de tela) | carga, `resize`, `aplicarEstiloVisual` |
 | `zoomMinimo` | — | 0,3 ou menos para o mapa inteiro caber | roda, `centralizar` |
 | `centralizar` | — | câmera na região da entrada, zoom inicial | partidas |
 | `aplicar` | `gx, gy` | regras de cada ferramenta (terreno, objeto, contratar, demolir, inspecionar); construção e contratação bem-sucedidas mostram a despesa | `pintarEm` |
@@ -660,13 +730,25 @@ Código de nível superior: `iniciarUI`, `iniciarSalvar`, `iniciarMusica`, `inic
 | `TECLA_GIRAR` | `'z'` | girar a atração |
 | `VOLUME_MUSICA` | 0,35 | volume dos mp3 |
 | `VOLUME_EFEITOS` | 0,05 | volume separado dos efeitos sonoros |
-| `ANIMACAO_DINHEIRO` | duração 1,4 s; elevação 30 px | movimento, duração e legibilidade dos valores flutuantes |
+| `ANIMACAO_DINHEIRO` | duração 1,4 s; elevação 30 px; subida 24 px; separação 15 px; fonte 16 px; fade 0,3 s; empilhamento 0,3 s | movimento e legibilidade dos valores flutuantes |
+| `VIZINHOS` | `[[1,0],[-1,0],[0,1],[0,-1]]` | adjacência ortogonal para movimento e buscas |
+
+### Animação, funcionários e defeitos
+
+| Constante | Valor | Uso |
+|---|---|---|
+| `ANIMACAO` | 1,25 ciclos de passo/tile; pernas 2,2 px; braços 1,6 px; quique 0,8 px; zoom mínimo 0,5; pulo em felicidade 85, intervalo 7 s, duração 0,45 s, altura 4 px; impaciência desde 0,4 da paciência, balanço 1,4, pé 0,7; náusea desde 50, rosto verde em 70, inclinação 1,6 | poses dos convidados e funcionários (valores visuais, não balanceiam necessidades) |
+| `FUNCOES.faxineiro` | contratação $500; salário $150/mês; velocidade 1,5 tiles/s; camisa/calça/boné verdes; vassoura | recolhe lixo, vômito e esvazia lixeiras |
+| `FUNCOES.mecanico` | contratação $600; salário $200/mês; velocidade 1,7 tiles/s; uniforme azul e boné laranja; chave inglesa | conserta brinquedos quebrados |
+| `DEFEITOS` | desgaste +1/mês e +0,05/corrida; chance base 0,003, +0,0015 por desgaste, máximo 0,06; reparo remove 30%; garantia 15 corridas; conserto 10 s; perda dos presos 0,4 felicidade/s; resgate em 60 s e −10 felicidade; evitar quebrado 60 s | desgaste, quebra, evacuação e manutenção |
+| `ASSENTO_BANCO` | distância 0,3 tile; espaçamento 0,1; altura 6 px | posição dos lugares e desenho |
+| `CORES_CALCA` | `['#2f4f7f','#3b5d99','#37474f','#212121','#6d4c41','#8d7b5a','#2e5e3a','#5d4037']` | variedade visual das roupas |
 
 ### Catálogos
 
 | Constante | Valor |
 |---|---|
-| `TIPOS` | GRAMA 🌱, CAMINHO 👣, AGUA 💧 (nome, ícone, 2 cores alternadas) |
+| `TIPOS` | GRAMA 🌱: `cor ['#6fbf5a','#65b350']`, `corRetro ['#6fbf5a','#65a950']`; CAMINHO 👣: `['#cbb98b','#c3b082']`, retrô `['#cbb98b','#c3b064']`; AGUA 💧: `['#4aa3d8','#429bd0']`, retrô `['#4aa3d8','#429bca']` |
 | `CUSTO_TERRENO` | GRAMA $0, CAMINHO $10, AGUA $25 (por tile trocado) |
 | `CATEGORIAS` | ferramentas 🧰, terreno ⛰️, cenario 🌳, servicos 🍔, atracoes 🎢, funcionarios 👷, teste 🧪 (ordem das abas) |
 | `ECONOMIA` | custo e manutenção mensal de cada objeto (seção 6) |
@@ -715,8 +797,8 @@ Código de nível superior: `iniciarUI`, `iniciarSalvar`, `iniciarMusica`, `inic
 
 | Constante | Valor |
 |---|---|
-| `PENSAMENTOS` | fila 😤 · fome 🍔 · sede 🥤 · banheiro 🚻 · caro 💸 · intenso 🤢 · entrada 🎟️ · embora 😞 · sujeira 🗑️ · nojo 😖 · enjoo 🤮 · lotado 😣 (com os textos da seção 7) |
-| `DURACAO_PENSAMENTO` | 3 s |
+| `PENSAMENTOS` | fila 😤 · fome 🍔 · sede 🥤 · banheiro 🚻 · caro 💸 · intenso 🤢 · entrada 🎟️ · embora 😞 · sujeira 🗑️ · nojo 😖 · enjoo 🤮 · lotado 😣 · quebrado 🛠️ · preso 😰 (com os textos da seção 7) |
+| `DURACAO_PENSAMENTO` | 5 s |
 | `INTERVALO_PENSAMENTO` | 30 s |
 | `LOTACAO` | limite 2,5 · felicPorSeg 1 · felicMax 2,5 · queixaA 0,5 · lentidao 0,25 · velocidadeMin 0,5 |
 
@@ -729,6 +811,18 @@ Código de nível superior: `iniciarUI`, `iniciarSalvar`, `iniciarMusica`, `inic
 | `OPCOES_AUTOSAVE` | desligado, minuto ("A cada 1 minuto"), mes, ano |
 | `ID_AUTOSAVE`, `CHAVE_AUTOSAVE`, `INTERVALO_AUTOSAVE` | 'autosave', 'parque.autosave', 60 s |
 | `LIXO` | seguraMin 8 · seguraMax 30 · desvio 6 · maxPorTile 4 · capacidadeLixeira 30 · esvaziarEm 0,75 · pisarLixo 3 · pisarVomito 6 · nauseaVomito 40 · chanceVomito 0,2 · aliviaVomito 40 · felicVomito 5 · tempoLixo 1 · tempoVomito 3 · tempoLixeira 2 · bonusVomito 8 · bonusLixeira 4 · contratacao 500 · salario 150 · velocidade 1,5 |
+
+### Estilo visual
+
+| Constante | Valor | Uso |
+|---|---|---|
+| `ESTILOS_VISUAIS` | Original (`escala: 1`, sem paleta); Retrô 2× (`escala: 2`, paleta); Retrô 3× (`escala: 3`, paleta) | opções do botão 🎨, em ciclo |
+| `CHAVE_ESTILO` | `'parque.estiloVisual'` | preferência persistida em `localStorage` |
+| `escalaPixel` (estado) | 1, 2 ou 3; inicial 1 | escala lógica do desenho reduzido; não vai no save |
+
+O canvas retrô é ampliado com `image-rendering: pixelated` e recebe o filtro SVG `#retro` em `index.html`.
+`TIPOS[*].corRetro` mantém as diferenças entre tiles depois da redução de paleta. A interface HTML, os textos
+do canvas e emojis não viram pixel art.
 
 ---
 
@@ -776,10 +870,10 @@ passeios). Atração precisa de CAMINHO encostado em alguma célula da pegada pa
 
 ### Necessidades (por segundo, `atualizarNecessidades`)
 
-- fome +1,2 · sede +1,6 · banheiro +0,25 · náusea −0,4 · energia −0,7 (só andando).
+- fome +0,2 · sede +0,6 · banheiro +0,25 · náusea −0,4 · energia −0,7 (só andando), por segundo.
 - Felicidade perde `FELIC_POR_ATIVIDADE[atividade]` + 1 por necessidade crítica (fome, sede, banheiro ou
-  náusea > 80; energia < 20). Atividade: `usando` → a do serviço; `esperando` → esperar (1,0/s);
-  `brincando` → 0; andando → 0,8/s.
+  náusea > 80; energia < 20), multiplicado por 0,8. Atividade: `usando` → a do serviço; `esperando` → esperar
+  (1,0/s); `brincando` → 0; andando → 0,8/s.
 - Ao terminar um serviço simples (`usar`), aplica `efeitosFinais` e, se o serviço tem `lixo`, dá o lixo na mão.
 
 ### Decisão a cada tile (`escolherAlvo`)
@@ -872,7 +966,7 @@ decaem com `exp(−dt/300)` (meia-vida ≈ 0,7 mês). Efeitos: ritmo de chegada 
 
 ### Pensamentos e queixas
 
-`pensar(g, tipo)`: balão por 3 s e +1 em `fin.queixasMes`; o mesmo tipo do mesmo convidado só conta de novo
+`pensar(g, tipo)`: balão por 5 s e +1 em `fin.queixasMes`; o mesmo tipo do mesmo convidado só conta de novo
 após 30 s. Gatilhos:
 
 | Tipo | Texto | Gatilho |
@@ -886,6 +980,11 @@ após 30 s. Gatilhos:
 | sujeira / nojo | Que sujeira! / Que nojo, pisei em vômito! | entrou num tile sujo |
 | enjoo | Passei mal... | vomitou |
 | lotado | Que aperto! Lotado demais aqui | excesso de lotação ≥ 0,5 |
+| quebrado | O brinquedo quebrou! | o brinquedo alvo quebra antes de o convidado entrar |
+| preso | Fiquei preso no brinquedo! | estava a bordo quando a atração quebrou |
+
+Os balões permanecem **5 s**; o mesmo convidado só registra novamente a mesma queixa após **30 s**. A lista
+acima e os textos são de `PENSAMENTOS` em `config.js`.
 
 ### Finanças e calendário
 
@@ -896,9 +995,15 @@ após 30 s. Gatilhos:
 - Empréstimo em parcelas de $1.000, dívida até $20.000; juros mensais editáveis na janela (padrão 3%).
 - **Fechamento** (`fecharMes`): caixa −= juros (dívida × taxa) + manutenção de todos os objetos + salários
   (pode ficar negativo; não há falência). Grava no balanço os investimentos pagos durante o mês (construções,
-  terrenos e contratações), zera os contadores mensais e avalia o objetivo.
+  terrenos e contratações), zera os contadores mensais e avalia o objetivo. O resultado que a janela mostra é
+  `receita − manutenção − juros − salários − investimentos`; investimentos já saíram do caixa na compra e
+  são expostos separadamente para o jogador avaliar o mês.
 - Ingresso: cobrado na chegada, entra na receita e em `entradasMes`.
 - `patrimonio()` = caixa − dívida + 50% do custo dos objetos (base do objetivo "lucro").
+- `mostrarValorFlutuante(valor, gx, gy)` grava texto com sinal e dois centavos; compras pagas por convidados
+  aparecem sobre eles, obras/contratações sobre o tile e manutenção/salários como valores negativos sobre o
+  objeto/funcionário. A lista é transitória e fica fora do save. O fechamento também cria os valores negativos
+  das despesas fixas.
 
 ---
 
@@ -1019,7 +1124,8 @@ efeitos continuam mesmo quando a música está desligada.
 ## 11. Interface
 
 - **Barra superior** (`#fin`): nome do parque, dia/mês/ano, ⭐ avaliação, 💰 caixa (vermelho se negativo),
-  🏦 dívida, botões ⏸ 1× 2× 4×, 📊 Finanças, 🎡 Parque, 💾 Salvar/Carregar, música, 🏠 tela inicial e o aviso.
+  🏦 dívida, botões ⏸ 1× 2× 4×, 📊 Finanças, 🎡 Parque, 💾 Salvar/Carregar, música, 🎨 estilo visual,
+  🏠 tela inicial e o aviso.
 - **HUD** (`#hud`): tile sob o mouse (coordenadas, terreno, objeto, nível da lixeira, sujeira), convidados
   (e quantos saíram), objetivo do cenário e lembrete dos controles.
 - **Barra de construção** (`#barra`): abas de `CATEGORIAS` (vazias somem): Ferramentas (Inspecionar,
@@ -1030,12 +1136,16 @@ efeitos continuam mesmo quando a música está desligada.
   editáveis, receita, usos, manutenção, intensidade, fila, a bordo, espera estimada); faxineiro (situação,
   recolhidos, salário, Demitir).
 - **Janelas** (`.modal > .janela > .janela-topo + .janela-corpo`): tela inicial (fixa), fim de cenário (fixa),
-  Salvar/Carregar, Finanças (empréstimo, juros, balanço), Parque (nome, avaliação e partes, entrada, portão,
-  limpeza, lotação, queixas). Esc fecha janelas não fixas; sem janela, fecha os painéis.
+  Salvar/Carregar, Finanças (empréstimo, juros, balanço mensal e botão de custos detalhados), Custos de
+  manutenção (abas Funcionários, Brinquedos, Lojas e Outros itens, subtotais e total mensal), Parque (nome,
+  avaliação e partes, entrada, portão, limpeza, manutenção, lotação e queixas). Esc fecha janelas não fixas;
+  sem janela, fecha os painéis.
 - **Atalhos**: botão esquerdo = aplicar ferramenta (arrastar pinta vários tiles; contratar não arrasta);
   botão do meio = mover o mapa; roda = zoom no cursor (de `zoomMinimo()` a 3); Z = girar atração;
   Espaço = pausa/retoma; 1/2/3 = 1×/2×/4×; Esc = fechar.
-- Tema: variáveis no `:root` de `style.css`; fonte Fredoka (`FONTE_JOGO` no canvas).
+- Tema: variáveis no `:root` de `style.css`; fonte Fredoka (`FONTE_JOGO` no canvas). O botão 🎨 alterna
+  Original, Retrô 2× e Retrô 3×; a preferência fica em `localStorage`, não no save. O modo retrô reduz a
+  resolução do canvas e aplica pixelização/filtro de paleta sem transformar o HTML ou mudar a simulação.
 
 ---
 
